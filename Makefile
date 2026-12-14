@@ -26,4 +26,4 @@ run-hot:
 clean:
 	@$(RM) $(BIN)/*
 
-.PHONY = run hot clean
+.PHONY = run hot run-hot clean
