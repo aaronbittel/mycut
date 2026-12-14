@@ -6,25 +6,47 @@
 #include <stdlib.h>
 #include <sys/types.h>
 #include <stdbool.h>
+#include <assert.h>
 
 #define DBG(fmt, var) fprintf(stderr, #var " = " fmt "\n", (var))
 
 void print_usage(const char *program);
 
 typedef struct {
+    int *values;
+    size_t len;
+    size_t cap;
+} DynArray;
+
+void dynarray_push(DynArray *darr, int value) {
+    if (darr->len == darr->cap) {
+        size_t new_cap = darr->cap == 0 ? 8 : darr->cap * 2;
+        int *new_values = realloc(darr->values, new_cap*sizeof(*darr->values));
+        if (new_values == NULL) {
+            perror("realloc");
+            return;
+        }
+        darr->values = new_values;
+        darr->cap = new_cap;
+    }
+
+    darr->values[darr->len++] = value;
+}
+
+typedef struct {
     char *filepath;
-    int field;
+    DynArray fields;
     char delimiter;
 } CmdArgs;
 
-bool parse_args(const char *program, int argc, char **argv, CmdArgs *cmdArgs) {
+bool parse_args(const char *program, int argc, char **argv, CmdArgs *args) {
     int j = 1;
     while (j < argc) {
         if (strncmp(argv[j], "-f", 2) == 0) {
             const char *arg = argv[j]+2;
             char *endptr = NULL;
             // conversion may overflow LONG_MAX or exceed INT_MAX.
-            cmdArgs->field = (int)strtol(arg, &endptr, 10);
+            long field = strtol(arg, &endptr, 10);
             if (endptr == arg) {
                 fprintf(stderr, "ERROR: missing field value '%s'\n", argv[j]);
                 return false;
@@ -33,10 +55,11 @@ bool parse_args(const char *program, int argc, char **argv, CmdArgs *cmdArgs) {
                 fprintf(stderr, "ERROR: invald field '%s'\n", argv[j]);
                 return false;
             }
-            if (cmdArgs->field <= 0) {
+            if (field <= 0) {
                 fprintf(stderr, "ERROR: field must be greater than 0 '%s'\n", argv[j]);
                 return false;
             }
+            dynarray_push(&args->fields, (int)field);
             j++;
         } else if (strncmp(argv[j], "-d", 2) == 0) {
             const char *arg = argv[j]+2;
@@ -44,16 +67,20 @@ bool parse_args(const char *program, int argc, char **argv, CmdArgs *cmdArgs) {
                 fprintf(stderr, "ERROR: delimiter must be one character: '%s'\n", argv[j]);
                 return false;
             }
-            cmdArgs->delimiter = arg[0];
+            args->delimiter = arg[0];
             j++;
         } else {
-            if (cmdArgs->filepath == NULL) {
-                cmdArgs->filepath = argv[j];
+            if (args->filepath == NULL) {
+                args->filepath = argv[j];
                 j++;
                 continue;
             }
 
-            fprintf(stderr, "ERROR: unknown flag '%s'\n", argv[j]);
+            if (argv[j][0] == '-') {
+                fprintf(stderr, "ERROR: unknown flag '%s'\n", argv[j]);
+            } else {
+                fprintf(stderr, "ERROR: only one file input is supported: '%s'\n", argv[j]);
+            }
             print_usage(program);
             return false;
         }
@@ -63,7 +90,7 @@ bool parse_args(const char *program, int argc, char **argv, CmdArgs *cmdArgs) {
 }
 
 bool cmdargs_is_valid(CmdArgs cmdArgs) {
-    if (cmdArgs.field == 0) {
+    if (cmdArgs.fields.len == 0) {
         fprintf(stderr, "ERROR: field must be specified\n");
         return false;
     }
@@ -103,10 +130,11 @@ int main(int argc, char **argv) {
         line[line_length-1] = '\0'; // remove newline
         char *token = strtok(line, &args.delimiter);
         int i = 1;
-        for (; i < args.field && token != NULL; ++i) {
+        int field = args.fields.values[0];
+        for (; i < field && token != NULL; ++i) {
             token = strtok(NULL, &args.delimiter);
         }
-        if (i == args.field && token != NULL) {
+        if (i == field && token != NULL) {
             printf("%s", token);
         }
         printf("\n");
