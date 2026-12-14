@@ -47,6 +47,31 @@ typedef struct {
     char delimiter;
 } CmdArgs;
 
+bool parse_field_values(char *arg, char *num_str, DynArray *fields, char delimiter) {
+    char *endptr = num_str;
+    while (true) {
+        num_str = endptr;
+        // conversion may overflow LONG_MAX or exceed INT_MAX.
+        long field = strtol(num_str, &endptr, 10);
+        if (endptr == num_str) {
+            fprintf(stderr, "ERROR: invalid field value '%s'\n", arg);
+            return false;
+        }
+        if (field <= 0) {
+            fprintf(stderr, "ERROR: field must be greater than 0 '%s'\n", arg);
+            return false;
+        }
+        dynarray_push(fields, (int)field);
+
+        if (*endptr == delimiter) {
+            endptr++;
+            continue;
+        }
+
+        if (*endptr == '\0') return true;
+    }
+}
+
 bool parse_args(const char *program, int argc, char **argv, CmdArgs *args) {
     bool field_list_specified = false;
 
@@ -59,30 +84,23 @@ bool parse_args(const char *program, int argc, char **argv, CmdArgs *args) {
             }
             field_list_specified = true;
 
-            char *arg = argv[j]+2;
-            char *endptr = arg;
-            while (true) {
-                arg = endptr;
-                // conversion may overflow LONG_MAX or exceed INT_MAX.
-                long field = strtol(arg, &endptr, 10);
-                if (endptr == arg) {
-                    fprintf(stderr, "ERROR: invalid field value '%s'\n", argv[j]);
+            if (strlen(argv[j]) > 2) {
+                if (!parse_field_values(argv[j], argv[j]+2, &args->fields, ',')) {
                     return false;
                 }
-                if (field <= 0) {
-                    fprintf(stderr, "ERROR: field must be greater than 0 '%s'\n", argv[j]);
+                j++;
+            } else {
+                j++;
+                if (argv[j] == NULL) {
+                    fprintf(stderr, "ERROR: missing field list after -f\n");
                     return false;
                 }
-                dynarray_push(&args->fields, (int)field);
-
-                if (*endptr == ',') {
-                    endptr++;
-                    continue;
+                if (!parse_field_values(argv[j], argv[j], &args->fields, ' ')) {
+                    return false;
                 }
-
-                if (*endptr == '\0') break;
+                j++;
             }
-            j++;
+
         } else if (strncmp(argv[j], "-d", 2) == 0) {
             const char *arg = argv[j]+2;
             if (arg[0] == '\0' || arg[1] != '\0') {
@@ -176,7 +194,7 @@ int main(int argc, char **argv) {
 void print_usage(const char *program) {
     fprintf(stderr, "Usage: %s [OPTIONS] <file>\n", program);
     fprintf(stderr, "OPTIONS:\n");
-    fprintf(stderr, "  -f<list>    Select fields (e.g. -f1,2,3)\n");
+    fprintf(stderr, "  -f<list>    Select fields (e.g. -f1,2,3 or -f \"1 2 3\")\n");
     fprintf(stderr, "  -d<c>       Use character <c> as delimiter (e.g. -d,; default: '\\t')\n");
     fprintf(stderr, "  -h, --help  Display this help message\n");
 }
