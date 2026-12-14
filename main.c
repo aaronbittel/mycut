@@ -7,7 +7,9 @@
 #include <sys/types.h>
 
 void print_usage(const char *program) {
-    fprintf(stderr, "Usage: %s -f2 <file>\n", program);
+    fprintf(stderr, "Usage: %s [OPTIONS] <file>\n", program);
+    fprintf(stderr, "OPTIONS:\n");
+    fprintf(stderr, "    -f<n>: select only this field\n");
 }
 
 int main(int argc, char **argv) {
@@ -18,9 +20,16 @@ int main(int argc, char **argv) {
         return 1;
     }
 
-    if (strncmp(argv[1], "-f2", 3) != 0) {
+    if (strncmp(argv[1], "-f", 2) != 0) {
         fprintf(stderr, "ERROR: unknown flag '%s'\n", argv[1]);
         print_usage(program);
+        return 1;
+    }
+
+    char *endptr = NULL;
+    long field = strtol(argv[1]+2, &endptr, 10);
+    if (*endptr != '\0' || field <= 0) {
+        fprintf(stderr, "ERROR: invald column '%s'\n", argv[1]);
         return 1;
     }
 
@@ -36,10 +45,16 @@ int main(int argc, char **argv) {
     size_t cap = 0;
     ssize_t line_length = 0;
     while ((line_length = getline(&line, &cap, stream)) != -1) {
+        line[line_length-1] = '\0'; // remove newline
         char *token = strtok(line, "\t");
-        if (token == NULL) continue;
-        token = strtok(NULL, "\t");
-        printf("%s\n", token);
+        long i = 1;
+        for (; i < field && token != NULL; ++i) {
+            token = strtok(NULL, "\t");
+        }
+        if (i == field && token != NULL) {
+            printf("%s", token);
+        }
+        printf("\n");
     }
 
     free(line);
