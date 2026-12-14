@@ -9,20 +9,22 @@
 
 #define DBG(fmt, var) fprintf(stderr, #var " = " fmt "\n", (var))
 
-void print_usage(const char *program) {
-    fprintf(stderr, "Usage: %s [OPTIONS] <file>\n", program);
-    fprintf(stderr, "OPTIONS:\n");
-    fprintf(stderr, "  -f<n>  Select field <n> (e.g. -f2)\n");
-    fprintf(stderr, "  -d<c>  Use character <c> as delimiter (e.g. -d,; default: '\\t')\n");
-}
+void print_usage(const char *program);
 
-bool parse_args(const char *program, int argc, char **argv, char **filepath, long *field, char *delimiter) {
+typedef struct {
+    char *filepath;
+    int field;
+    char delimiter;
+} CmdArgs;
+
+bool parse_args(const char *program, int argc, char **argv, CmdArgs *cmdArgs) {
     int j = 1;
     while (j < argc) {
         if (strncmp(argv[j], "-f", 2) == 0) {
             const char *arg = argv[j]+2;
             char *endptr = NULL;
-            *field = strtol(arg, &endptr, 10);
+            // conversion may overflow LONG_MAX or exceed INT_MAX.
+            cmdArgs->field = (int)strtol(arg, &endptr, 10);
             if (endptr == arg) {
                 fprintf(stderr, "ERROR: missing field value '%s'\n", argv[j]);
                 return false;
@@ -31,7 +33,7 @@ bool parse_args(const char *program, int argc, char **argv, char **filepath, lon
                 fprintf(stderr, "ERROR: invald field '%s'\n", argv[j]);
                 return false;
             }
-            if (*field <= 0) {
+            if (cmdArgs->field <= 0) {
                 fprintf(stderr, "ERROR: field must be greater than 0 '%s'\n", argv[j]);
                 return false;
             }
@@ -42,11 +44,11 @@ bool parse_args(const char *program, int argc, char **argv, char **filepath, lon
                 fprintf(stderr, "ERROR: delimiter must be one character: '%s'\n", argv[j]);
                 return false;
             }
-            *delimiter = arg[0];
+            cmdArgs->delimiter = arg[0];
             j++;
         } else {
-            if (*filepath == NULL) {
-                *filepath = argv[j];
+            if (cmdArgs->filepath == NULL) {
+                cmdArgs->filepath = argv[j];
                 j++;
                 continue;
             }
@@ -60,6 +62,20 @@ bool parse_args(const char *program, int argc, char **argv, char **filepath, lon
     return true;
 }
 
+bool cmdargs_is_valid(CmdArgs cmdArgs) {
+    if (cmdArgs.field == 0) {
+        fprintf(stderr, "ERROR: field must be specified\n");
+        return false;
+    }
+
+    if (cmdArgs.filepath == NULL) {
+        fprintf(stderr, "ERROR: filepath must be specified\n");
+        return false;
+    }
+
+    return true;
+}
+
 int main(int argc, char **argv) {
     const char *program = argv[0];
 
@@ -68,27 +84,15 @@ int main(int argc, char **argv) {
         return 1;
     }
 
-    long field = 0;
-    char delimiter = '\t';
-    char *filepath = NULL;
+    CmdArgs args = { .delimiter = '\t' };
 
-    if (!parse_args(program, argc, argv, &filepath, &field, &delimiter)) {
-        return 1;
-    }
+    if (!parse_args(program, argc, argv, &args)) return 1;
+    if (!cmdargs_is_valid(args)) return 1;
 
-    if (field == 0) {
-        fprintf(stderr, "ERROR: field must be specified\n");
-        return 1;
-    }
-
-    if (filepath == NULL) {
-        fprintf(stderr, "ERROR: filepath must be specified\n");
-        return 1;
-    }
-
-    FILE *stream = fopen(filepath, "r");
+    FILE *stream = fopen(args.filepath, "r");
     if (stream == NULL) {
-        fprintf(stderr, "ERROR: could not open '%s': %s\n", filepath, strerror(errno));
+        fprintf(stderr, "ERROR: could not open '%s': %s\n",
+                args.filepath, strerror(errno));
         return 1;
     }
 
@@ -97,12 +101,12 @@ int main(int argc, char **argv) {
     ssize_t line_length = 0;
     while ((line_length = getline(&line, &cap, stream)) != -1) {
         line[line_length-1] = '\0'; // remove newline
-        char *token = strtok(line, &delimiter);
-        long i = 1;
-        for (; i < field && token != NULL; ++i) {
-            token = strtok(NULL, &delimiter);
+        char *token = strtok(line, &args.delimiter);
+        int i = 1;
+        for (; i < args.field && token != NULL; ++i) {
+            token = strtok(NULL, &args.delimiter);
         }
-        if (i == field && token != NULL) {
+        if (i == args.field && token != NULL) {
             printf("%s", token);
         }
         printf("\n");
@@ -111,4 +115,11 @@ int main(int argc, char **argv) {
     free(line);
     fclose(stream);
     return 0;
+}
+
+void print_usage(const char *program) {
+    fprintf(stderr, "Usage: %s [OPTIONS] <file>\n", program);
+    fprintf(stderr, "OPTIONS:\n");
+    fprintf(stderr, "  -f<n>  Select field <n> (e.g. -f2)\n");
+    fprintf(stderr, "  -d<c>  Use character <c> as delimiter (e.g. -d,; default: '\\t')\n");
 }
