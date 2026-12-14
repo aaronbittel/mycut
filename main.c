@@ -69,6 +69,9 @@ bool parse_args(const char *program, int argc, char **argv, CmdArgs *args) {
             }
             args->delimiter = arg[0];
             j++;
+        } else if (strcmp(argv[j], "--help") == 0 || strcmp(argv[j], "-h") == 0) {
+            print_usage(program);
+            return false;
         } else {
             if (args->filepath == NULL) {
                 args->filepath = argv[j];
@@ -148,6 +151,7 @@ int main(int argc, char **argv) {
 void print_usage(const char *program) {
     fprintf(stderr, "Usage: %s [OPTIONS] <file>\n", program);
     fprintf(stderr, "OPTIONS:\n");
-    fprintf(stderr, "  -f<n>  Select field <n> (e.g. -f2)\n");
-    fprintf(stderr, "  -d<c>  Use character <c> as delimiter (e.g. -d,; default: '\\t')\n");
+    fprintf(stderr, "  -f<n>       Select field <n> (e.g. -f2)\n");
+    fprintf(stderr, "  -d<c>       Use character <c> as delimiter (e.g. -d,; default: '\\t')\n");
+    fprintf(stderr, "  -h, --help  Display this help message\n");
 }
