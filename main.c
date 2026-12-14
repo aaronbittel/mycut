@@ -47,13 +47,15 @@ typedef struct {
     char delimiter;
 } CmdArgs;
 
-bool parse_field_values(char *arg, char *num_str, DynArray *fields, char delimiter) {
-    char *endptr = num_str;
+bool parse_field_values(char *arg, DynArray *fields) {
+    char *endptr = arg;
+    char delimiter = '\0';
+
     while (true) {
-        num_str = endptr;
+        arg = endptr;
         // conversion may overflow LONG_MAX or exceed INT_MAX.
-        long field = strtol(num_str, &endptr, 10);
-        if (endptr == num_str) {
+        long field = strtol(arg, &endptr, 10);
+        if (endptr == arg) {
             fprintf(stderr, "ERROR: invalid field value '%s'\n", arg);
             return false;
         }
@@ -63,12 +65,23 @@ bool parse_field_values(char *arg, char *num_str, DynArray *fields, char delimit
         }
         dynarray_push(fields, (int)field);
 
-        if (*endptr == delimiter) {
-            endptr++;
-            continue;
+        if (*endptr == '\0') return true;
+
+        if (delimiter == '\0') {
+            if (*endptr == ',') {
+                delimiter = ',';
+            } else if (*endptr == ' ') {
+                delimiter = ' ';
+            } else {
+                printf("ERROR: invalid delimiter '%s'\n", arg);
+                return false;
+            }
         }
 
-        if (*endptr == '\0') return true;
+        if (*endptr != delimiter) {
+            printf("ERROR: expected delimiter '%c'\n", delimiter);
+        }
+        endptr++;
     }
 }
 
@@ -85,7 +98,7 @@ bool parse_args(const char *program, int argc, char **argv, CmdArgs *args) {
             field_list_specified = true;
 
             if (strlen(argv[j]) > 2) {
-                if (!parse_field_values(argv[j], argv[j]+2, &args->fields, ',')) {
+                if (!parse_field_values(argv[j]+2, &args->fields)) {
                     return false;
                 }
                 j++;
@@ -95,7 +108,7 @@ bool parse_args(const char *program, int argc, char **argv, CmdArgs *args) {
                     fprintf(stderr, "ERROR: missing field list after -f\n");
                     return false;
                 }
-                if (!parse_field_values(argv[j], argv[j], &args->fields, ' ')) {
+                if (!parse_field_values(argv[j], &args->fields)) {
                     return false;
                 }
                 j++;
