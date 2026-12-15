@@ -87,6 +87,7 @@ bool parse_field_values(char *arg, DynArray *fields) {
 
 bool parse_args(const char *program, int argc, char **argv, CmdArgs *args) {
     bool field_list_specified = false;
+    bool input_specified = false;
 
     int j = 1;
     while (j < argc) {
@@ -113,7 +114,6 @@ bool parse_args(const char *program, int argc, char **argv, CmdArgs *args) {
                 }
                 j++;
             }
-
         } else if (strncmp(argv[j], "-d", 2) == 0) {
             const char *arg = argv[j]+2;
             if (arg[0] == '\0' || arg[1] != '\0') {
@@ -126,16 +126,22 @@ bool parse_args(const char *program, int argc, char **argv, CmdArgs *args) {
             print_usage(program);
             return false;
         } else {
-            if (args->filepath == NULL) {
-                args->filepath = argv[j];
+            if (!input_specified) {
+                input_specified = true;
+                if (strcmp(argv[j], "-") != 0) {
+                    args->filepath = argv[j];
+                }
                 j++;
                 continue;
             }
 
-            if (argv[j][0] == '-') {
+            if (argv[j][0] == '-' && argv[j][1] != '\0') {
                 fprintf(stderr, "ERROR: unknown flag '%s'\n", argv[j]);
             } else {
-                fprintf(stderr, "ERROR: only one file input is supported: '%s'\n", argv[j]);
+                fprintf(stderr,
+                        "ERROR: only one file input is supported: '%s' "
+                        "(already selected: '%s')\n",
+                        argv[j], args->filepath == NULL ? "stdin" : args->filepath);
             }
             print_usage(program);
             return false;
@@ -151,28 +157,18 @@ bool cmdargs_is_valid(CmdArgs cmdArgs) {
         return false;
     }
 
-    if (cmdArgs.filepath == NULL) {
-        fprintf(stderr, "ERROR: filepath must be specified\n");
-        return false;
-    }
-
     return true;
 }
 
 int main(int argc, char **argv) {
     const char *program = argv[0];
 
-    if (argc < 3) {
-        print_usage(program);
-        return 1;
-    }
-
     CmdArgs args = { .delimiter = '\t' };
 
     if (!parse_args(program, argc, argv, &args)) return 1;
     if (!cmdargs_is_valid(args)) return 1;
 
-    FILE *stream = fopen(args.filepath, "r");
+    FILE *stream = args.filepath == NULL ? stdin : fopen(args.filepath, "r");
     if (stream == NULL) {
         fprintf(stderr, "ERROR: could not open '%s': %s\n",
                 args.filepath, strerror(errno));
@@ -183,7 +179,9 @@ int main(int argc, char **argv) {
     size_t cap = 0;
     ssize_t line_length = 0;
     while ((line_length = getline(&line, &cap, stream)) != -1) {
-        line[line_length-1] = '\0'; // remove newline
+        if (line_length > 0 && line[line_length - 1] == '\n') {
+            line[line_length - 1] = '\0';
+        }
         char *token = strtok(line, &args.delimiter);
         bool print_delim = false;
         for (int f = 1; token != NULL; ++f) {
@@ -200,7 +198,9 @@ int main(int argc, char **argv) {
     }
 
     free(line);
-    fclose(stream);
+    if (args.filepath != NULL) {
+        fclose(stream);
+    }
     return 0;
 }
 
